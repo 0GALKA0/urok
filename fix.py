@@ -1,61 +1,3 @@
-p = 'app/src/main/java/ru/urok/widget/Recognizer.java'
-s = open(p, encoding='utf-8').read()
-
-def swap(old, new):
-    global s
-    assert old in s, old
-    s = s.replace(old, new)
-
-swap('for (int i = 0; i + 1 < rows.size(); i++) {',
-     'int target = findRow(rows, v, cls);\n        for (int i = 0; i + 1 < rows.size(); i++) {')
-swap('if (cols.size() < 3) continue;', 'if (cols.size() < 3 || i != target) continue;')
-swap('if (!norm(read(cols.get(0) + 5, top + 5, cols.get(1) - 5, bottom - 5)).equals(norm(cls))) continue;', '')
-
-swap('private Result parse(String cls)', '''private int findRow(List<Integer> rows, List<Integer> v, String cls) throws Exception {
-        String want = norm(cls);
-        String grade = want.replaceAll("[^0-9]", "");
-        List<Integer> same = new ArrayList<>();
-        StringBuilder seen = new StringBuilder();
-        for (int i = 0; i + 1 < rows.size(); i++) {
-            int top = rows.get(i), bottom = rows.get(i + 1);
-            if (bottom - top < 30) continue;
-            String label = norm(label(v.get(0) + 8, top + 8, v.get(1) - 8, bottom - 8));
-            if (label.equals(want)) return i;
-            seen.append(label).append(' ');
-            if (label.startsWith(grade)) same.add(i);
-        }
-        int pos = "АБВГДЕ".indexOf(want.substring(want.length() - 1));
-        if (same.size() == 6 && pos >= 0) return same.get(pos);
-        throw new Exception("Не нашлась строка класса " + cls + ". Прочитано: " + seen);
-    }
-
-    private String label(int x0, int y0, int x1, int y1) {
-        int left = x1, right = x0, up = y1, down = y0;
-        for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++)
-                if (d(x, y)) {
-                    left = Math.min(left, x);
-                    right = Math.max(right, x);
-                    up = Math.min(up, y);
-                    down = Math.max(down, y);
-                }
-        if (right - left < 8 || down - up < 8) return "";
-        Bitmap crop = Bitmap.createBitmap(img, left, up, right - left + 1, down - up + 1);
-        Bitmap big = Bitmap.createBitmap(crop.getWidth() * 3 + 60, crop.getHeight() * 3 + 60, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(big);
-        cv.drawColor(Color.WHITE);
-        cv.drawBitmap(crop, null, new Rect(30, 30, big.getWidth() - 30, big.getHeight() - 30), new Paint(Paint.FILTER_BITMAP_FLAG));
-        tess.setVariable("tessedit_char_whitelist", "0123456789АБВГДЕ");
-        tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
-        tess.setImage(big);
-        String t = tess.getUTF8Text();
-        tess.setVariable("tessedit_char_whitelist", "");
-        return t == null ? "" : t;
-    }
-
-    private Result parse(String cls)''')
-
-open(p, 'w', encoding='utf-8').write(s)
 # ===== СТЕКЛЯННЫЙ ДИЗАЙН =====
 res = 'app/src/main/res/'
 
@@ -236,6 +178,190 @@ public class Widget extends AppWidgetProvider {
         v.setTextViewText(R.id.next, next);
         v.setTextViewText(R.id.footer, footer);
         v.setTextViewText(R.id.list, list);
+        v.setViewVisibility(R.id.timer_row, label == null ? View.GONE : View.VISIBLE);
+        if (label != null) {
+            v.setTextViewText(R.id.timer_label, label);
+            v.setChronometerCountDown(R.id.timer, true);
+            v.setChronometer(R.id.timer, SystemClock.elapsedRealtime() + target - now, null, true);
+        }
+        v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 0,
+                new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
+        AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, Widget.class), v);
+        schedule(c, now);
+    }
+
+    private static void schedule(Context c, long now) {
+        Calendar m = Calendar.getInstance();
+        m.add(Calendar.DAY_OF_MONTH, 1);
+        m.set(Calendar.HOUR_OF_DAY, 0);
+        m.set(Calendar.MINUTE, 0);
+        m.set(Calendar.SECOND, 1);
+        long wake = m.getTimeInMillis();
+        for (Store.Lesson l : Store.day(c, Calendar.getInstance())) {
+            if (l.start > now) wake = Math.min(wake, l.start);
+            if (l.end > now) wake = Math.min(wake, l.end);
+        }
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Widget.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        try { am.setExactAndAllowWhileIdle(AlarmManager.RTC, wake + 500, pi); }
+        catch (SecurityException e) { am.set(AlarmManager.RTC, wake + 500, pi); }
+    }
+}
+''')
+# ===== МИНИМАЛИЗМ =====
+res = 'app/src/main/res/'
+
+def put(path, text):
+    open(path, 'w', encoding='utf-8').write(text)
+
+def glass(a, b, radius, line):
+    return f'''<shape xmlns:android="http://schemas.android.com/apk/res/android">
+  <gradient android:angle="315" android:startColor="{a}" android:endColor="{b}"/>
+  <corners android:radius="{radius}dp"/>
+  <stroke android:width="1dp" android:color="{line}"/>
+</shape>'''
+
+put(res + 'drawable/bg.xml', glass('#80A7A1B0', '#99403A48', 30, '#80FFFFFF'))
+put(res + 'drawable/card.xml', glass('#2EFFFFFF', '#14FFFFFF', 18, '#33FFFFFF'))
+put(res + 'drawable/book.xml', '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFF" android:pathData="M2,5C5,3.5 9,3.5 11,5.5L11,20C9,18.5 5,18.5 2,19.5ZM22,5C19,3.5 15,3.5 13,5.5L13,20C15,18.5 19,18.5 22,19.5Z"/>
+</vector>''')
+
+def tv(i, size, extra=''):
+    return f'<TextView android:id="@+id/{i}" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="{size}sp" android:textColor="#FFFFFF" {extra}/>'
+
+big = 'android:fontFamily="sans-serif-condensed" android:textStyle="bold"'
+soft = 'android:alpha="0.7"'
+
+put(res + 'layout/widget.xml', f'''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:padding="14dp" android:background="@drawable/bg">
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:orientation="vertical" android:gravity="center_vertical">
+    {tv("title", 11, 'android:textStyle="bold" ' + soft)}
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingTop="4dp">
+      <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:background="@drawable/card" android:src="@drawable/book"/>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="8dp">
+        {tv("subject", 15, big + ' android:textAllCaps="true" android:maxLines="2"')}
+        {tv("room", 11, 'android:background="@drawable/card" android:paddingStart="8dp" android:paddingEnd="8dp"')}
+      </LinearLayout>
+    </LinearLayout>
+    {tv("time", 28, big)}
+    <LinearLayout android:id="@+id/timer_row" android:layout_width="wrap_content" android:layout_height="wrap_content">
+      {tv("timer_label", 12, 'android:paddingEnd="4dp"')}
+      <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="12sp"/>
+    </LinearLayout>
+    {tv("dots", 10)}
+    {tv("footer", 11, soft)}
+  </LinearLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:layout_marginStart="10dp"
+      android:orientation="vertical" android:padding="10dp" android:background="@drawable/card">
+    {tv("then", 11, 'android:textStyle="bold" ' + soft)}
+    {tv("next", 13, 'android:paddingTop="4dp"')}
+  </LinearLayout>
+</LinearLayout>''')
+
+info = res + 'xml/widget_info.xml'
+x = open(info, encoding='utf-8').read()
+for a, b in [('minWidth="250dp"', 'minWidth="320dp"'), ('targetCellWidth="4"', 'targetCellWidth="5"')]:
+    x = x.replace(a, b)
+put(info, x)
+
+put('app/src/main/java/ru/urok/widget/Widget.java', r'''package ru.urok.widget;
+
+import android.app.*;
+import android.appwidget.*;
+import android.content.*;
+import android.os.SystemClock;
+import android.text.*;
+import android.text.style.*;
+import android.view.View;
+import android.widget.RemoteViews;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class Widget extends AppWidgetProvider {
+    @Override public void onReceive(Context c, Intent i) { refresh(c); }
+
+    static String hm(long t) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t)); }
+
+    static String room(Store.Lesson l) {
+        if (l.distant) return "дистант";
+        return l.room.isEmpty() ? "" : "каб. " + l.room.replace("/", " и ").replace("|", "и");
+    }
+
+    static void refresh(Context c) {
+        long now = System.currentTimeMillis();
+        Calendar date = Calendar.getInstance();
+        List<Store.Lesson> day = Store.day(c, date);
+        int offset = 0;
+        while ((day.isEmpty() || now >= day.get(day.size() - 1).end) && offset < 7) {
+            date.add(Calendar.DAY_OF_MONTH, 1);
+            offset++;
+            day = Store.day(c, date);
+        }
+
+        String title = "НЕТ РАСПИСАНИЯ", subject = "Жду фотку", time = "", footer = "", label = null;
+        String next = "Поделись фоткой из MAX";
+        long target = 0;
+        Store.Lesson shown = null;
+        SpannableStringBuilder dots = new SpannableStringBuilder();
+
+        if (!day.isEmpty()) {
+            Store.Lesson current = null, upcoming = null, first = null, firstReal = null, after = null;
+            for (Store.Lesson l : day) {
+                if (!l.empty) {
+                    if (firstReal == null) firstReal = l;
+                    if (first == null && !l.distant) first = l;
+                    if (upcoming == null && l.start > now) upcoming = l;
+                }
+                if (now >= l.start && now < l.end) current = l;
+            }
+            if (current != null) {
+                shown = current;
+                after = upcoming;
+                title = "СЕЙЧАС " + current.num + " УРОК";
+                label = "До звонка";
+                target = current.end;
+            } else if (upcoming != null) {
+                shown = upcoming;
+                String when = offset == 0 ? "" : offset == 1 ? "ЗАВТРА · "
+                        : new SimpleDateFormat("EEEE", new Locale("ru")).format(date.getTime()).toUpperCase() + " · ";
+                boolean before = offset > 0 || now < firstReal.start;
+                title = before ? when + "СЛЕДУЮЩИЙ УРОК"
+                        : upcoming.num == 3 ? "ЗАВТРАК" : upcoming.num == 5 ? "ОБЕД" : "ПЕРЕМЕНА";
+                if (offset == 0) { label = "Через"; target = upcoming.start; }
+                for (Store.Lesson l : day)
+                    if (after == null && !l.empty && l.num > upcoming.num) after = l;
+            }
+            if (shown != null) {
+                subject = shown.name;
+                time = hm(shown.start) + " – " + hm(shown.end);
+            }
+            next = after == null ? "Это последний урок на сегодня"
+                    : after.name + "\n" + room(after) + "\n" + hm(after.start);
+            footer = (first == null ? "Дистант" : "Прийти " + (first.num == 2 ? "ко " : "к ") + first.num
+                    + " уроку, " + hm(first.start)) + " · до " + hm(day.get(day.size() - 1).end);
+            for (Store.Lesson l : day) {
+                int from = dots.length();
+                dots.append("● ");
+                boolean done = offset == 0 && l.end <= now;
+                if (!done && l != shown)
+                    dots.setSpan(new ForegroundColorSpan(0x59FFFFFF), from, dots.length(), 0);
+            }
+        }
+
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        v.setTextViewText(R.id.title, title);
+        v.setTextViewText(R.id.subject, subject);
+        v.setTextViewText(R.id.room, shown == null ? "" : room(shown));
+        v.setViewVisibility(R.id.room, shown == null || room(shown).isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.time, time);
+        v.setTextViewText(R.id.dots, dots);
+        v.setTextViewText(R.id.then, "ПОТОМ");
+        v.setTextViewText(R.id.next, next);
+        v.setTextViewText(R.id.footer, footer);
         v.setViewVisibility(R.id.timer_row, label == null ? View.GONE : View.VISIBLE);
         if (label != null) {
             v.setTextViewText(R.id.timer_label, label);
