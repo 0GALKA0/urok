@@ -393,3 +393,73 @@ public class Widget extends AppWidgetProvider {
     }
 }
 ''')
+# ===== СОВМЕЩЁННЫЙ ДИЗАЙН =====
+import re
+
+def tv(i, size, extra=''):
+    return f'<TextView android:id="@+id/{i}" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="{size}sp" android:textColor="#FFFFFF" android:includeFontPadding="false" {extra}/>'
+
+big = 'android:fontFamily="sans-serif-condensed" android:textStyle="bold"'
+soft = 'android:alpha="0.7"'
+one = 'android:maxLines="1" android:ellipsize="end"'
+
+put(res + 'layout/widget.xml', f'''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:padding="9dp" android:background="@drawable/bg">
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+    {tv("title", 10, 'android:textStyle="bold" ' + soft)}
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingTop="4dp">
+      <ImageView android:layout_width="32dp" android:layout_height="32dp" android:padding="7dp" android:background="@drawable/card" android:src="@drawable/book"/>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="6dp">
+        {tv("subject", 14, big + ' android:textAllCaps="true" android:maxLines="2"')}
+        {tv("room", 10, 'android:background="@drawable/card" android:paddingStart="7dp" android:paddingEnd="7dp"')}
+      </LinearLayout>
+    </LinearLayout>
+    {tv("time", 22, big + ' android:paddingTop="3dp"')}
+    <LinearLayout android:id="@+id/timer_row" android:layout_width="wrap_content" android:layout_height="wrap_content">
+      {tv("timer_label", 11, 'android:paddingEnd="4dp"')}
+      <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="11sp" android:includeFontPadding="false"/>
+    </LinearLayout>
+    {tv("dots", 9, 'android:paddingTop="2dp"')}
+    {tv("next", 11, one)}
+    {tv("footer", 9, soft + ' android:maxLines="2"')}
+  </LinearLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp"
+      android:padding="7dp" android:background="@drawable/card" android:gravity="center_vertical">
+    {tv("list", 11, soft.replace("0.7", "0.95"))}
+  </LinearLayout>
+</LinearLayout>''')
+
+info = res + 'xml/widget_info.xml'
+x = open(info, encoding='utf-8').read()
+x = re.sub(r'\s*android:minResizeHeight="\d+dp"', '', x)
+x = re.sub(r'android:minHeight="\d+dp"', 'android:minHeight="110dp" android:minResizeHeight="100dp"', x)
+x = re.sub(r'android:targetCellHeight="\d"', 'android:targetCellHeight="2"', x)
+put(info, x)
+
+widget = 'app/src/main/java/ru/urok/widget/Widget.java'
+s = open(widget, encoding='utf-8').read()
+s = re.sub(r'after\.name \+ .*?hm\(after\.start\)',
+           lambda m: '"Далее: " + after.name + (room(after).isEmpty() ? "" : " · " + room(after))', s)
+s = s.replace('"Это последний урок на сегодня"', '"Это последний урок"')
+s = s.replace('v.setTextViewText(R.id.then, "ПОТОМ");', '''SpannableStringBuilder list = new SpannableStringBuilder();
+        for (Store.Lesson l : day) {
+            int from = list.length();
+            if (from > 0) list.append("\\n");
+            String r = l.distant ? "дист" : l.room.replace("/", " и ").replace("|", "и");
+            list.append(l.num + ". " + l.name + (r.isEmpty() ? "" : " (" + r + ")"));
+            if (l == shown) {
+                list.setSpan(new ForegroundColorSpan(0xFFFF9EBB), from, list.length(), 0);
+                list.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), from, list.length(), 0);
+            }
+            String eat = l.num == 2 && day.size() > 2 ? "завтрак" : l.num == 4 && day.size() > 4 ? "обед" : "";
+            if (!eat.isEmpty()) {
+                int start = list.length();
+                list.append("\\n      " + eat);
+                list.setSpan(new RelativeSizeSpan(0.8f), start, list.length(), 0);
+                list.setSpan(new ForegroundColorSpan(0x99FFFFFF), start, list.length(), 0);
+            }
+        }
+        v.setTextViewText(R.id.list, list);''')
+assert 'R.id.list' in s
+put(widget, s)
